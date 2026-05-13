@@ -129,7 +129,6 @@ bool Scheduler::semaphore_wait_hack_required() const
 void Scheduler::delay_microseconds(uint16_t usec)
 {
     if (_sitlState->_sitl == nullptr) {
-        // this allows examples to run
         hal.scheduler->stop_clock(AP_HAL::micros64()+usec);
         return;
     }
@@ -196,9 +195,9 @@ void Scheduler::set_system_initialized() {
         AP_HAL::panic(
             "PANIC: scheduler system initialized called more than once");
     }
+#ifndef __EMSCRIPTEN__
     int exceptions = FE_OVERFLOW | FE_DIVBYZERO;
 #ifndef __i386__
-    // i386 with gcc doesn't work with FE_INVALID
     exceptions |= FE_INVALID;
 #endif
 #if !defined(HAL_BUILD_AP_PERIPH)
@@ -210,6 +209,7 @@ void Scheduler::set_system_initialized() {
 #else
     feclearexcept(exceptions);
 #endif
+#endif // __EMSCRIPTEN__
     _initialized = true;
 }
 

@@ -28,6 +28,11 @@
 #include <AP_Math/AP_Math.h>
 
 #include <errno.h>
+
+#ifdef __EMSCRIPTEN__
+extern void wasm_uart_push_to_ardupilot(uint8_t *out, uint32_t max_len, uint32_t &bytes_read);
+extern void wasm_uart_pull_from_ardupilot(const uint8_t *data, uint32_t len);
+#endif
 #include <sys/ioctl.h>
 #include <sys/types.h>
 #include <sys/socket.h>
@@ -63,6 +68,24 @@ void UARTDriver::_begin(uint32_t baud, uint16_t rxSpace, uint16_t txSpace)
         // is currently not implemented in SITL
         return;
     }
+
+#ifdef __EMSCRIPTEN__
+    if (baud != 0) {
+        _uart_baudrate = baud;
+    }
+    _connected = true;
+    if (_portNumber < ARRAY_SIZE(_sitlState->_serial_path)) {
+        const char *path = _sitlState->_serial_path[_portNumber];
+        if (strcmp(path, "GPS1") == 0) {
+            _sim_serial_device = _sitlState->create_serial_sim("gps", "1", _portNumber);
+            printf("WASM UARTDriver::_begin port=%d GPS1 sim device created\n", _portNumber);
+        } else if (strcmp(path, "GPS2") == 0) {
+            _sim_serial_device = _sitlState->create_serial_sim("gps", "2", _portNumber);
+            printf("WASM UARTDriver::_begin port=%d GPS2 sim device created\n", _portNumber);
+        }
+    }
+    return;
+#endif
 
     if (_portNumber >= ARRAY_SIZE(_sitlState->_serial_path)) {
         AP_HAL::panic("port number out of range; you may need to extend _sitlState->_serial_path");
@@ -537,6 +560,9 @@ void UARTDriver::_udp_start_client(const char *address, uint16_t port)
  */
 void UARTDriver::_udp_start_multicast(const char *address, uint16_t port)
 {
+#ifdef __EMSCRIPTEN__
+    return;
+#endif
     if (_connected) {
         return;
     }
@@ -832,6 +858,22 @@ void UARTDriver::handle_writing_from_writebuffer_to_device()
         _check_reconnect();
         return;
     }
+#ifdef __EMSCRIPTEN__
+    if (_portNumber == 0) {
+        uint32_t navail;
+        const uint8_t *readptr = _writebuffer.readptr(navail);
+        if (readptr && navail > 0) {
+            wasm_uart_pull_from_ardupilot(readptr, navail);
+            _writebuffer.advance(navail);
+            _tx_stats_bytes += navail;
+        }
+        return;
+    }
+    if (_sim_serial_device == nullptr) {
+        return;
+    }
+    // Fall through to normal _sim_serial_device handling below
+#endif
     ssize_t nwritten;
     uint32_t max_bytes = 10000;
 #if !defined(HAL_BUILD_AP_PERIPH)
@@ -894,6 +936,26 @@ void UARTDriver::handle_reading_from_device_to_readbuffer()
         _check_reconnect();
         return;
     }
+#ifdef __EMSCRIPTEN__
+    if (_portNumber == 0) {
+        uint32_t space = _readbuffer.space();
+        if (space == 0) return;
+        uint8_t tmp[512];
+        uint32_t to_read = (space < sizeof(tmp)) ? space : sizeof(tmp);
+        uint32_t got = 0;
+        wasm_uart_push_to_ardupilot(tmp, to_read, got);
+        if (got > 0) {
+            _readbuffer.write(tmp, got);
+            _rx_stats_bytes += got;
+            _receive_timestamp = AP_HAL::micros64();
+        }
+        return;
+    }
+    if (_sim_serial_device == nullptr) {
+        return;
+    }
+    // Fall through to normal _sim_serial_device handling below
+#endif
 
     uint32_t space = _readbuffer.space();
     if (space == 0) {

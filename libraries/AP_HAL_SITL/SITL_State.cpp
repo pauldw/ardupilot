@@ -12,6 +12,9 @@
 #include <stdio.h>
 #include <signal.h>
 #include <unistd.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include <stdlib.h>
 #include <errno.h>
 #include <sys/types.h>
@@ -88,9 +91,11 @@ void SITL_State::_fdm_input_step(void)
     _fdm_input_local();
 
     /* make sure we die if our parent dies */
+#ifndef __EMSCRIPTEN__
     if (kill(_parent_pid, 0) != 0) {
         exit(1);
     }
+#endif
 
     if (_scheduler->interrupts_are_blocked() || _sitl == nullptr) {
         return;
@@ -127,23 +132,20 @@ void SITL_State::wait_clock(uint64_t wait_time_usec)
             Scheduler::from(hal.scheduler)->semaphore_wait_hack_required()) {
             _fdm_input_step();
         } else {
-#ifdef CYGWIN_BUILD
+#ifdef __EMSCRIPTEN__
+            emscripten_sleep(1);
+#elif defined(CYGWIN_BUILD)
             if (speedup > 2 && hal.util->get_soft_armed()) {
                 const char *current_thread = Scheduler::from(hal.scheduler)->get_current_thread_name();
                 if (current_thread && strcmp(current_thread, "Scripting") == 0) {
-                    // this effectively does a yield of the CPU. The
-                    // granularity of sleeps on cygwin is very high,
-                    // so this is needed for good thread performance
-                    // in scripting. We don't do this at low speedups
-                    // as it causes the cpu to run hot
-                    // We also don't do it while disarmed, as lua performance is less
-                    // critical while disarmed
                     usleep(0);
                     continue;
                 }
             }
-#endif
             usleep(1000);
+#else
+            usleep(1000);
+#endif
         }
     }
     // check the outbound TCP queue size.  If it is too long then

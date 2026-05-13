@@ -8,6 +8,9 @@
 #include <stdio.h>
 #include <sys/types.h>
 #include <sys/stat.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include <fcntl.h>
 
 #include "AP_HAL_SITL.h"
@@ -309,6 +312,19 @@ void HAL_SITL::run(int argc, char * const argv[], Callbacks* callbacks) const
             // note that this only works for a speedup of 1
             alarm(2);
         }
+#ifdef __EMSCRIPTEN__
+        if (AP_HAL::get_HAL().util->get_soft_armed()) {
+            emscripten_sleep(0);
+        } else {
+            static double wasm_batch_start = 0;
+            double now = emscripten_get_now();
+            if (wasm_batch_start == 0) wasm_batch_start = now;
+            if (now - wasm_batch_start >= 8.0) {
+                wasm_batch_start = 0;
+                emscripten_sleep(0);
+            }
+        }
+#endif
     }
 
     actually_reboot();

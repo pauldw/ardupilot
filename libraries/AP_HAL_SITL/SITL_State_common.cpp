@@ -96,7 +96,7 @@ SITL::SerialDevice *SITL_State_Common::create_serial_sim(const char *name, const
 
     if (false) {
         // this is an empty clause to ease else-if syntax
-#if !defined(HAL_BUILD_AP_PERIPH)
+#if !defined(HAL_BUILD_AP_PERIPH) && AP_SIM_VICON_ENABLED
     } else if (streq(name, "vicon")) {
         if (vicon != nullptr) {
             AP_HAL::panic("Only one vicon system at a time");
