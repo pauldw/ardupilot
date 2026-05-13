@@ -317,9 +317,9 @@ void HAL_SITL::run(int argc, char * const argv[], Callbacks* callbacks) const
             emscripten_sleep(0);
         } else {
             static double wasm_batch_start = 0;
-            double now = emscripten_get_now();
-            if (wasm_batch_start == 0) wasm_batch_start = now;
-            if (now - wasm_batch_start >= 8.0) {
+            double wasm_now = emscripten_get_now();
+            if (wasm_batch_start == 0) wasm_batch_start = wasm_now;
+            if (wasm_now - wasm_batch_start >= 8.0) {
                 wasm_batch_start = 0;
                 emscripten_sleep(0);
             }

@@ -868,10 +868,10 @@ class SITLBoard(Board):
             'm',
         ]
 
-        cfg.check_librt(env)
-        cfg.check_feenableexcept()
-
-        env.LINKFLAGS += ['-pthread',]
+        if cfg.env.TOOLCHAIN != 'emscripten':
+            cfg.check_librt(env)
+            cfg.check_feenableexcept()
+            env.LINKFLAGS += ['-pthread',]
 
         if cfg.env.DEBUG and 'clang++' in cfg.env.COMPILER_CXX and cfg.options.asan:
              env.LINKFLAGS += ['-fsanitize=address']
@@ -886,7 +886,9 @@ class SITLBoard(Board):
         ]
 
         # wrap malloc to ensure memory is zeroed
-        if cfg.env.DEST_OS == 'cygwin':
+        if cfg.env.TOOLCHAIN == 'emscripten':
+            pass  # Emscripten handles memory management
+        elif cfg.env.DEST_OS == 'cygwin':
             pass # handled at runtime in libraries/AP_Common/c++.cpp
         elif platform.system() != 'Darwin':
             env.LINKFLAGS += ['-Wl,--wrap,malloc']
@@ -990,6 +992,63 @@ class SITLBoard(Board):
         if fun:
             fun(bld)
         super().pre_build(bld)
+
+class sitl_wasm(SITLBoard):
+    name = 'sitl_wasm'
+
+    def __init__(self):
+        super().__init__()
+        self.with_can = False
+        self.with_littlefs = False
+
+    def configure_env(self, cfg, env):
+        super().configure_env(cfg, env)
+
+        # Remove flags incompatible with Emscripten (clang-based)
+        remove_flags = [
+            '-Werror=float-equal', '-Werror=missing-declarations',
+            '-Werror', '-pthread',
+            '-fsingle-precision-constant',  # GCC-only
+            '-Wno-psabi',  # GCC-only
+            '-Wno-format-contains-nul',  # GCC-only
+            '-Werror=unused-but-set-variable',  # Not in all clang versions
+        ]
+        env.CXXFLAGS = [f for f in env.CXXFLAGS if f not in remove_flags]
+        env.LINKFLAGS = [f for f in env.LINKFLAGS if f not in remove_flags]
+
+        env.CXXFLAGS += [
+            '-fno-exceptions',
+            '-fno-rtti',
+            '-D__AP_LINE__=__LINE__',
+            '-Wno-c++11-narrowing',
+        ]
+
+        env.LINKFLAGS += [
+            '-sASYNCIFY=1',
+            '-sALLOW_MEMORY_GROWTH=1',
+            '-sINITIAL_MEMORY=67108864',
+            '-sMAXIMUM_MEMORY=268435456',
+            '-sMODULARIZE=1',
+            '-sEXPORT_NAME=ArduPilotModule',
+            '-sASYNCIFY_STACK_SIZE=65536',
+            '-sFILESYSTEM=1',
+            '-sFORCE_FILESYSTEM=1',
+            '-sINVOKE_RUN=0',
+            '-sERROR_ON_UNDEFINED_SYMBOLS=0',
+            '-sEXPORTED_FUNCTIONS=["_main","_wasm_get_send_buf","_wasm_get_send_len","_wasm_clear_send","_wasm_get_recv_buf","_wasm_set_recv_data","_wasm_get_recv_buf_size","_wasm_uart_tx_available","_wasm_uart_tx_read","_wasm_uart_rx_write","_malloc","_free"]',
+            '-sEXPORTED_RUNTIME_METHODS=["ccall","cwrap","callMain","HEAPU8","HEAPU16","HEAPF32","HEAPF64","UTF8ToString","stringToUTF8","lengthBytesUTF8","FS"]',
+        ]
+
+        # Remove libs that don't exist under Emscripten
+        env.LIB = [l for l in env.LIB if l not in ('m', 'rt', 'pthread')]
+
+        # Remove CAN libraries
+        env.CXXFLAGS = [f for f in env.CXXFLAGS if 'CANARD' not in f and 'HAL_NUM_CAN_IFACES' not in f]
+        env.CFLAGS = [f for f in env.CFLAGS if 'CANARD' not in f]
+
+        # Disable networking (lwip)
+        env.CXXFLAGS = [f for f in env.CXXFLAGS if 'AP_NETWORKING_ENABLED' not in f]
+
 
 class esp32(Board):
     abstract = True

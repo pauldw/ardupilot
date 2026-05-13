@@ -138,6 +138,49 @@ def configure(cfg):
     if cfg.env.TOOLCHAIN == "custom":
         return
 
+    if cfg.env.TOOLCHAIN == 'emscripten':
+        cfg.find_program('emcc', var='CC')
+        cfg.find_program('em++', var='CXX')
+        cfg.find_program('emar', var='AR')
+        cfg.env.CC_NAME = 'gcc'
+        cfg.env.CXX_NAME = 'gcc'
+        cfg.env.COMPILER_CC = 'emcc'
+        cfg.env.COMPILER_CXX = 'em++'
+        cfg.env.CC_VERSION = ('0', '0', '0')
+
+        # Set compile/link rule variables (normally set by compiler_cxx)
+        cfg.env.CC_SRC_F = []
+        cfg.env.CC_TGT_F = ['-c', '-o']
+        cfg.env.CXX_SRC_F = []
+        cfg.env.CXX_TGT_F = ['-c', '-o']
+        cfg.env.CCLNK_SRC_F = []
+        cfg.env.CCLNK_TGT_F = ['-o']
+        cfg.env.CXXLNK_SRC_F = []
+        cfg.env.CXXLNK_TGT_F = ['-o']
+        cfg.env.LINK_CC = cfg.env.CC
+        cfg.env.LINK_CXX = cfg.env.CXX
+        cfg.env.CPPPATH_ST = '-I%s'
+        cfg.env.DEFINES_ST = '-D%s'
+        cfg.env.LIB_ST = '-l%s'
+        cfg.env.LIBPATH_ST = '-L%s'
+        cfg.env.STLIB_ST = '-l%s'
+        cfg.env.STLIBPATH_ST = '-L%s'
+        cfg.env.RPATH_ST = '-Wl,-rpath,%s'
+        cfg.env.SONAME_ST = '-Wl,-h,%s'
+        cfg.env.SHLIB_MARKER = '-Wl,-Bdynamic'
+        cfg.env.STLIB_MARKER = '-Wl,-Bstatic'
+        cfg.env.cxxprogram_PATTERN = '%s'
+        cfg.env.CFLAGS_cxxshlib = ['-fPIC']
+        cfg.env.CXXFLAGS_cxxshlib = ['-fPIC']
+        cfg.env.LINKFLAGS_cxxshlib = ['-shared']
+        cfg.env.cxxshlib_PATTERN = 'lib%s.so'
+        cfg.env.LINKFLAGS_cxxstlib = []
+        cfg.env.cxxstlib_PATTERN = 'lib%s.a'
+        cfg.env.ARFLAGS = ['rcs']
+
+        cfg.load('gccdeps')
+        return
+
     if cfg.env.TOOLCHAIN == 'native':
         cfg.load('compiler_cxx compiler_c gccdeps')
 
